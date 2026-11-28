@@ -32,7 +32,8 @@ cannot be fully verified without the game, and it is kept as thin as possible.
 
 **Commands run on the main thread.** The SDK examples note that game API calls must happen on
 Unity's main thread. Socket threads only parse and enqueue; `IMod.Update()` drains the queue
-(`BridgeServer.Pump`). Long actions (walking, holding a button) are "deferred": the handler
+(`BridgeServer.Pump`). Responses are queued too and written by a per-client background thread
+with a bounded buffer, so a client that stops reading is disconnected instead of blocking a frame. Long actions (walking, holding a button) are "deferred": the handler
 returns a poll function that is called once per frame until it produces a result, so nothing
 ever blocks a frame.
 

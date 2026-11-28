@@ -390,11 +390,13 @@ export class MockGame {
     const radius = Math.min(num(params, "radius", 16), 64);
     const limit = Math.max(1, Math.min(Math.round(num(params, "limit", 50)), 200));
     const filter = typeof params.nameContains === "string" ? params.nameContains.toLowerCase() : undefined;
+    // Like the real bridge: distances and the radius are measured from 'center', or from the player.
+    const center = point(params, "center") ?? { x: this.player.x, z: this.player.z };
     const matches = this.entities
       .map((entity) => ({
         ...entity,
         position: { x: entity.position.x, y: 0, z: entity.position.z },
-        distance: this.distance(entity.position),
+        distance: Math.hypot(entity.position.x - center.x, entity.position.z - center.z),
       }))
       .filter((entity) => entity.distance <= radius && (!filter || entity.name.toLowerCase().includes(filter)))
       .sort((a, b) => a.distance - b.distance);

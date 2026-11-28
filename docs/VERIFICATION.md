@@ -7,7 +7,7 @@ a PC with the game and the Mod SDK.
 **Bottom line: the in-game mod has never been compiled by Unity or loaded by Core Keeper.**
 Until the checklist at the bottom has been worked through, treat the mod as untested.
 
-## Verified by automated tests (`npm test` in `server/`, 33 tests, run in CI)
+## Verified by automated tests (`npm test` in `server/`, 35 tests, run in CI)
 
 | What | How |
 |---|---|
@@ -16,7 +16,8 @@ Until the checklist at the bottom has been worked through, treat the mod as unte
 | Reconnect after the game restarts; token check; "game not running" handling | `test/mcp.test.ts` |
 | C# bridge core (`mod/CoreKeeperMCP/Bridge`): JSON, handshake, token, deferred commands, cancel on disconnect, bad input | compiled with .NET 8 and driven by the real TypeScript client (`test/harness.test.ts`), plus `BridgeHarness --selftest` |
 | A non-handshake first line (e.g. an HTTP POST from a web page) is dropped and its JSON body is not executed | `test/harness.test.ts` |
-| The mod's own logic (`mod/CoreKeeperMCP/Game`): every bridge method, reflection-based component/buffer reading, name-based input bindings, move/stop/interrupt behaviour | the real mod sources compiled against **stubs** and run in a toy main loop (`test/mod.test.ts`) |
+| A client that stops reading responses does not stall the main loop and is disconnected | `test/harness.test.ts` |
+| The mod's own logic (`mod/CoreKeeperMCP/Game`): every bridge method, reflection-based component/buffer reading, name-based input bindings, move/stop/interrupt behaviour, overlapping actions | the real mod sources compiled against **stubs** and run in a toy main loop (`test/mod.test.ts`) |
 | The mock game and the mod expose the same bridge methods | `test/mod.test.ts` |
 
 ## The limit of the stub-based tests

@@ -108,6 +108,41 @@ test("a connection whose first line is not the handshake is dropped silently", {
   assert.deepEqual(noHello, { received: "", closed: true });
 });
 
+test("a client that stops reading cannot stall the main loop and is disconnected", { skip }, async () => {
+  // Responses are written by a background thread with a bounded queue, so a peer that never
+  // reads must not block Pump() (the game's Update) once the TCP buffers are full.
+  const stalled = net.createConnection({ host: "127.0.0.1", port: harness.port });
+  let received = 0;
+  let closed = false;
+  stalled.on("data", (chunk) => (received += chunk.length));
+  stalled.on("error", () => undefined);
+  stalled.on("close", () => (closed = true));
+  await new Promise((resolve) => stalled.once("connect", resolve));
+  stalled.write('{"hello":"corekeeper-mcp","protocol":1}\n');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  stalled.pause(); // stop reading from here on
+
+  const payload = "x".repeat(256 * 1024);
+  const requests = 240; // about 60 MB of responses, far more than socket buffers hold
+  for (let i = 0; i < requests; i++) stalled.write(JSON.stringify({ id: i, method: "echo", params: { value: payload } }) + "\n");
+
+  // While those responses pile up, other clients must still be served promptly.
+  for (let i = 0; i < 10; i++) {
+    const started = Date.now();
+    await bridge.request("echo", { value: i }, 2000);
+    assert.ok(Date.now() - started < 1000, `main loop stalled for ${Date.now() - started} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  // The stalled client is dropped instead of being buffered without limit.
+  stalled.resume();
+  const deadline = Date.now() + 10_000;
+  while (!closed && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+  stalled.destroy();
+  assert.equal(closed, true, "stalled client should have been disconnected");
+  assert.ok(received < requests * payload.length, "responses should have been cut off");
+});
+
 test("protocol mismatch is reported; malformed requests do not kill the connection", { skip }, async () => {
   const mismatch = await rawExchange(harness.port, '{"hello":"corekeeper-mcp","protocol":999}\n');
   assert.equal(mismatch.closed, true);

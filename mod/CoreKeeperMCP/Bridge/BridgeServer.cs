@@ -34,8 +34,9 @@ namespace CoreKeeperMCP.Bridge
     }
 
     /// <summary>
-    /// Line-delimited JSON over loopback TCP. Socket I/O happens on background threads; commands
-    /// are queued and executed only inside <see cref="Pump"/>, so handlers may touch game state.
+    /// Line-delimited JSON over loopback TCP. All socket I/O, reads and writes, happens on
+    /// background threads; commands are queued and executed only inside <see cref="Pump"/>, so
+    /// handlers may touch game state and a slow or stalled client can never block a game frame.
     ///
     /// Wire format (one JSON object per line, UTF-8):
     ///   client -> {"hello":"corekeeper-mcp","protocol":1,"token":"..."}     (must be the first line)
@@ -50,6 +51,10 @@ namespace CoreKeeperMCP.Bridge
         public const string HelloMagic = "corekeeper-mcp";
         public const int MaxLineBytes = 1024 * 1024;
         public const int MaxCommandsPerPump = 32;
+        /// <summary>Responses waiting to be written to one client; beyond this the client is dropped.</summary>
+        public const int MaxPendingSendBytes = 4 * 1024 * 1024;
+        /// <summary>A single socket write that makes no progress for this long drops the client.</summary>
+        public const int SendTimeoutMs = 5000;
 
         private readonly int _requestedPort;
         private readonly string _token;
@@ -296,7 +301,8 @@ namespace CoreKeeperMCP.Bridge
             }
             finally
             {
-                client.Close();
+                // Let replies that are already queued (such as a handshake error) go out first.
+                client.CloseAfterFlush();
                 lock (_clientsLock) _clients.Remove(client);
             }
         }
@@ -373,21 +379,38 @@ namespace CoreKeeperMCP.Bridge
         {
             private readonly TcpClient _tcp;
             private readonly NetworkStream _stream;
-            private readonly object _writeLock = new object();
             private readonly byte[] _buffer = new byte[8192];
             private readonly MemoryStream _line = new MemoryStream();
             private int _bufferStart;
             private int _bufferEnd;
+
+            // Outgoing messages. Guarded by _outbox; written only by the writer thread.
+            private readonly Queue<byte[]> _outbox = new Queue<byte[]>();
+            private int _pendingBytes;
+            private bool _closeWhenDrained;
             private volatile bool _closed;
 
             public Client(TcpClient tcp)
             {
                 _tcp = tcp;
                 _tcp.NoDelay = true;
+                _tcp.SendTimeout = SendTimeoutMs;
                 _stream = tcp.GetStream();
+                var writer = new Thread(WriteLoop);
+                writer.IsBackground = true;
+                writer.Name = "CoreKeeperMCP writer";
+                writer.Start();
             }
 
-            public bool Closed { get { return _closed; } }
+            /// <summary>True once the client is gone or is only flushing its last replies.</summary>
+            public bool Closed
+            {
+                get
+                {
+                    if (_closed) return true;
+                    lock (_outbox) return _closeWhenDrained;
+                }
+            }
 
             /// <summary>Returns the next line without its terminator, or null when the peer is gone.</summary>
             public string ReadLine()
@@ -415,17 +438,82 @@ namespace CoreKeeperMCP.Bridge
                 }
             }
 
+            /// <summary>
+            /// Queues a message for the writer thread and returns immediately; it never touches the
+            /// socket, so it is safe to call from the game's main thread. A client that lets more
+            /// than <see cref="MaxPendingSendBytes"/> pile up is disconnected.
+            /// </summary>
             public void Send(Dictionary<string, object> message)
             {
                 if (_closed) return;
+
+                byte[] bytes;
                 try
                 {
-                    byte[] bytes = Encoding.UTF8.GetBytes(MiniJson.Serialize(message) + "\n");
-                    lock (_writeLock) _stream.Write(bytes, 0, bytes.Length);
+                    bytes = Encoding.UTF8.GetBytes(MiniJson.Serialize(message) + "\n");
                 }
                 catch (Exception)
                 {
                     Close();
+                    return;
+                }
+
+                bool overflow;
+                lock (_outbox)
+                {
+                    if (_closed || _closeWhenDrained) return;
+                    overflow = _pendingBytes + bytes.Length > MaxPendingSendBytes;
+                    if (!overflow)
+                    {
+                        _outbox.Enqueue(bytes);
+                        _pendingBytes += bytes.Length;
+                        Monitor.Pulse(_outbox);
+                    }
+                }
+                if (overflow) Close();
+            }
+
+            private void WriteLoop()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        byte[] bytes;
+                        lock (_outbox)
+                        {
+                            while (_outbox.Count == 0)
+                            {
+                                if (_closed || _closeWhenDrained) return;
+                                Monitor.Wait(_outbox);
+                            }
+                            bytes = _outbox.Dequeue();
+                        }
+
+                        // May block while the peer is slow; only this thread waits. SendTimeout bounds it.
+                        _stream.Write(bytes, 0, bytes.Length);
+
+                        // Counted until written, so the limit also covers the message in flight.
+                        lock (_outbox) _pendingBytes -= bytes.Length;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Peer gone, write timed out, or the socket was closed under us.
+                }
+                finally
+                {
+                    Close();
+                }
+            }
+
+            /// <summary>Stops accepting messages and closes once everything already queued is written.</summary>
+            public void CloseAfterFlush()
+            {
+                lock (_outbox)
+                {
+                    _closeWhenDrained = true;
+                    Monitor.PulseAll(_outbox);
                 }
             }
 
@@ -433,6 +521,11 @@ namespace CoreKeeperMCP.Bridge
             {
                 if (_closed) return;
                 _closed = true;
+                lock (_outbox)
+                {
+                    _outbox.Clear();
+                    Monitor.PulseAll(_outbox);
+                }
                 try { _tcp.Close(); } catch (Exception) { }
             }
         }

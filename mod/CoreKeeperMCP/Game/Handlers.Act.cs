@@ -15,11 +15,21 @@ namespace CoreKeeperMCP.Game
         // Bumped whenever a new movement command takes over, so an older one can tell it lost control.
         private static int moveGeneration;
 
+        // Same idea for held input: the latest request on a channel owns it, and only the owner may clear it.
+        private static readonly Dictionary<string, int> holdGenerations = new Dictionary<string, int>();
+
+        private static int HoldGeneration(string channel)
+        {
+            int generation;
+            return holdGenerations.TryGetValue(channel, out generation) ? generation : 0;
+        }
+
         private static void RegisterMovement(BridgeServer server)
         {
             server.Register("player.stop", (args, context) =>
             {
                 moveGeneration++;
+                foreach (var channel in new List<string>(holdGenerations.Keys)) holdGenerations[channel]++;
                 InputOverride.ClearAll();
                 var result = new Dictionary<string, object>();
                 result["stopped"] = true;
@@ -271,19 +281,28 @@ namespace CoreKeeperMCP.Game
         private static object HoldOps(CommandContext context, string channel, List<InputOp> ops, long durationMs,
             Action<Dictionary<string, object>> describe)
         {
+            // Taking the channel replaces whatever an earlier request was holding on it. That
+            // request notices the generation change and must leave the channel alone.
+            int generation = HoldGeneration(channel) + 1;
+            holdGenerations[channel] = generation;
             InputOverride.LastError = null;
             InputOverride.Set(channel, ops);
             var watch = Stopwatch.StartNew();
             context.Defer(() =>
             {
-                if (watch.ElapsedMilliseconds < durationMs) return null;
-                InputOverride.Clear(channel);
+                bool interrupted = generation != HoldGeneration(channel);
+                if (!interrupted && watch.ElapsedMilliseconds < durationMs) return null;
+                if (!interrupted) InputOverride.Clear(channel);
                 var result = new Dictionary<string, object>();
-                result["durationMs"] = durationMs;
+                result["durationMs"] = interrupted ? watch.ElapsedMilliseconds : durationMs;
                 describe(result);
-                if (InputOverride.LastError != null) result["inputError"] = InputOverride.LastError;
+                if (interrupted) result["interrupted"] = true;
+                else if (InputOverride.LastError != null) result["inputError"] = InputOverride.LastError;
                 return result;
-            }, () => InputOverride.Clear(channel));
+            }, () =>
+            {
+                if (generation == HoldGeneration(channel)) InputOverride.Clear(channel);
+            });
             return null;
         }
 

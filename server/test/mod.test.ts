@@ -203,6 +203,43 @@ test("mine_tile / place_item / interact resolve button bindings by name and reac
   assert.deepEqual([seen.aimX, seen.aimY, seen.slot], [0, -1, 3]);
 });
 
+test("overlapping actions: the older request does not clear the newer one's held input", { skip }, async () => {
+  const live = async () => {
+    const schema = await json("get_input_schema");
+    const value = (name: string) => schema.fields.find((f: { name: string }) => f.name === name).value;
+    return { slot: value("equippedSlotIndex"), buttons: value("buttons") };
+  };
+
+  // player.act: A would finish at 150 ms; B starts at 50 ms and must stay held until 800 ms.
+  const first = json("mine_tile", { target: { x: 5, z: 0 }, slot: 4, durationMs: 150 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const second = json("place_item", { target: { x: 5, z: 0 }, slot: 5, durationMs: 750 });
+  assert.equal((await first).interrupted, true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const during = await live();
+  assert.equal(during.slot, 5);
+  assert.equal(during.buttons & 0b01000, 0b01000, "SecondInteract_HeldDown should still be held");
+  assert.equal((await second).interrupted, undefined);
+  assert.equal((await live()).slot, 0, "input is released when the newer action ends");
+
+  // input.raw has the same ownership rule.
+  const rawFirst = json("raw_input", { ops: [{ field: "equippedSlotIndex", value: 8 }], durationMs: 150 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const rawSecond = json("raw_input", { ops: [{ field: "equippedSlotIndex", value: 9 }], durationMs: 750 });
+  assert.equal((await rawFirst).interrupted, true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal((await live()).slot, 9);
+  assert.equal((await rawSecond).interrupted, undefined);
+  assert.equal((await live()).slot, 0);
+
+  // stop releases held input and tells the pending request.
+  const held = json("mine_tile", { target: { x: 5, z: 0 }, durationMs: 3000 });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await json("stop");
+  assert.equal((await held).interrupted, true);
+  assert.equal((await live()).buttons, 0);
+});
+
 test("get_input_schema shows live fields, methods and enum values; raw_input sets them", { skip }, async () => {
   const schema = await json("get_input_schema");
   assert.equal(schema.type, "ClientInput");

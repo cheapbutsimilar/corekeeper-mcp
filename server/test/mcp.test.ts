@@ -97,6 +97,13 @@ test("scan_entities sorts by distance and filters by name", async () => {
   const cows = await json("scan_entities", { nameContains: "COW" });
   assert.deepEqual(cows.entities.map((e: { name: string }) => e.name), ["Cow"]);
   assert.ok(cows.entities[0].tags.includes("cattle"));
+
+  // 'center' moves the search area and the reported distances; the player stays at the origin.
+  const atCow = await json("scan_entities", { center: { x: 3, z: 2 }, radius: 1 });
+  assert.deepEqual(atCow.entities.map((e: { name: string; distance: number }) => [e.name, e.distance]), [["Cow", 0]]);
+  const nearSlime = await json("scan_entities", { center: { x: -4, z: 4 }, radius: 20 });
+  assert.equal(nearSlime.entities[0].name, "SlimeBlob");
+  assert.equal(nearSlime.entities[0].distance, 1);
 });
 
 test("inspect_entity lists and reads components", async () => {
