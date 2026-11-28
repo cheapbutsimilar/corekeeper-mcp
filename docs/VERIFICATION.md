@@ -39,8 +39,11 @@ the mod. They say **nothing** about whether the real game matches them.
 ## Not verified at all (needs Core Keeper + Mod SDK)
 
 1. The mod compiles in the Mod SDK's Unity project.
-2. The game's runtime loader accepts the built mod (with "Skip Safety Checks"), and what a player
-   has to do, if anything, to allow a mod with elevated access.
+2. The game's runtime loader accepts the built mod with "Skip Safety Checks" and "Accesses Extra
+   Assemblies" ticked (the official docs' ["Scripting Restrictions"](https://github.com/Pugstorm/CoreKeeperModDocs/blob/main/modding-documentation/creating-mods/creating-a-mod/creating-mods-via-scripts-and-prefabs.md)
+   section says both lift the default restrictions, which cover the `System.Net`,
+   `System.Reflection`, `System.AppDomain` and `System.Diagnostics` APIs this mod uses), and what
+   a player has to do, if anything, to allow a mod with elevated access.
 3. The game's Mono runtime allows `TcpListener`, background threads and reflection inside a mod.
 4. `IMod.Update()` is called every frame, including in the main menu.
 5. `McpInputInjectionSystem` is created in the client world and its writes to `ClientInputData`
@@ -60,7 +63,7 @@ Work top to bottom; later items depend on earlier ones. If something fails, the 
 | # | Check | Expected | If it fails |
 |---|---|---|---|
 | 1 | Build the mod in the SDK ("Build and Install Mod") | No compile errors | The error names a file and line. Only `GameAccess.cs`, `InputOverride.cs` (system attributes, `ClientInput` types) and the entity scan in `Handlers.Read.cs` touch game API directly |
-| 2 | Start the game, look at `Player.log` | `[CoreKeeperMCP] bridge listening on 127.0.0.1:8765` | Safety checks / elevated access not enabled, or the port is taken (`CKMCP_PORT`) |
+| 2 | Start the game, look at `Player.log` | `[CoreKeeperMCP] bridge listening on 127.0.0.1:8765` | "Skip Safety Checks" and "Accesses Extra Assemblies" are not both ticked on the mod's settings asset, or the port is taken (`CKMCP_PORT`) |
 | 3 | `get_status` in the main menu, then in a world | `inWorld` false, then true | `Manager.main.player` assumption |
 | 4 | `get_player` while walking around | Position follows the character; +x east, +z north | `player.WorldPosition` |
 | 5 | `get_player` health | Matches the health bar | `inspect_entity {id:"player"}` → find the health component → `GameNames.HealthComponent` / `HealthFields` |

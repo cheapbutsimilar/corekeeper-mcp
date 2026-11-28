@@ -90,7 +90,7 @@ Error codes: `not_connected`, `not_in_world`, `invalid_params`, `not_found`, `un
 - A connection whose first line is not the handshake is closed without a reply. This stops a
   web page from smuggling commands to the port inside an HTTP request body.
 - Optional shared secret: set `CKMCP_TOKEN` for both the game and the MCP server.
-- The mod needs the SDK's "Skip Safety Checks" flag because it uses sockets, threads and
+- The mod needs the SDK's "Skip Safety Checks" and "Accesses Extra Assemblies" flags because it uses sockets, threads and
   reflection. It is meant for local installs from source.
 
 ## Alternatives considered

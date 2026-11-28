@@ -101,8 +101,12 @@ Windows에서는 경로를 `C:\\경로\\corekeeper-mcp\\server\\dist\\src\\index
 4. 이 저장소의 `mod/CoreKeeperMCP/Bridge`, `mod/CoreKeeperMCP/Game` 두 폴더를 `Assets/CoreKeeperMCP/`
    안으로 복사합니다. `mod/stubs`와 `mod/harness`는 **복사하지 마세요.** 테스트 전용이라 실제 Unity·게임
    타입과 충돌합니다.
-5. 모드 설정 자산(`Assets/CoreKeeperMCP/CoreKeeperMCP.asset`)을 선택하고 **Skip Safety Checks**를 켭니다.
-   모드가 로컬 소켓을 열고 스레드와 리플렉션을 쓰는데, 일반 스크립트 모드에는 허용되지 않기 때문입니다.
+5. 모드 설정 자산(`Assets/CoreKeeperMCP/CoreKeeperMCP.asset`)을 선택하고 **Skip Safety Checks**와
+   **Accesses Extra Assemblies**를 둘 다 켭니다. 모드가 `System.Net`(로컬 소켓), `System.Reflection`,
+   `System.AppDomain`, `System.Diagnostics`를 쓰는데, 스크립트 모드에는 기본적으로 막혀 있기 때문입니다.
+   공식 모딩 문서의 ["Scripting Restrictions"](https://github.com/Pugstorm/CoreKeeperModDocs/blob/main/modding-documentation/creating-mods/creating-a-mod/creating-mods-via-scripts-and-prefabs.md)
+   절이 이 항목들을 제한 목록에 두고, 두 옵션을 체크하면 제한이 풀린다고 설명합니다. 이렇게 빌드한 모드에는
+   안전 검사를 건너뛰었다는 태그가 붙습니다.
 6. **Build and Install Mod**를 누른 뒤 Core Keeper를 실행하고 월드에 들어갑니다.
 7. 게임 로그에 `[CoreKeeperMCP] bridge listening on 127.0.0.1:8765`가 찍혔는지 확인합니다. Windows에서
    Unity 로그는 보통 `%USERPROFILE%\AppData\LocalLow\Pugstorm\Core Keeper\Player.log`에 있습니다.
@@ -144,7 +148,7 @@ npm run mock
 
 ## 실게임에서 확인이 필요한 것 (요약)
 
-- 모드가 Mod SDK(Unity)에서 컴파일되는지, 게임이 Skip Safety Checks 모드를 로드하는지
+- 모드가 Mod SDK(Unity)에서 컴파일되는지, 게임이 Skip Safety Checks + Accesses Extra Assemblies 모드를 로드하는지
 - 게임 런타임에서 소켓·스레드·리플렉션이 허용되는지
 - 입력 주입으로 실제로 캐릭터가 움직이는지
 - 추측한 이름들: 체력·진영 컴포넌트, 인벤토리 버퍼, `ClientInput`의 버튼·조준·슬롯 멤버

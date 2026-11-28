@@ -105,9 +105,13 @@ This is the part that has not been run yet. Steps follow the SDK's own workflow.
 4. Copy the two folders `mod/CoreKeeperMCP/Bridge` and `mod/CoreKeeperMCP/Game` from this
    repository into `Assets/CoreKeeperMCP/`. Do **not** copy `mod/stubs` or `mod/harness`; they are
    test-only and would clash with the real Unity and game types.
-5. Select the mod's settings asset (`Assets/CoreKeeperMCP/CoreKeeperMCP.asset`) and tick
-   **Skip Safety Checks**. The mod needs it because it opens a local socket and uses threads and
-   reflection, which normal script mods are not allowed to do.
+5. Select the mod's settings asset (`Assets/CoreKeeperMCP/CoreKeeperMCP.asset`) and tick both
+   **Skip Safety Checks** and **Accesses Extra Assemblies**. The mod needs them because it uses
+   `System.Net` (the local socket), `System.Reflection`, `System.AppDomain` and
+   `System.Diagnostics`, which script mods may not use by default. The official modding docs
+   list these under ["Scripting Restrictions"](https://github.com/Pugstorm/CoreKeeperModDocs/blob/main/modding-documentation/creating-mods/creating-a-mod/creating-mods-via-scripts-and-prefabs.md)
+   and say that ticking those two options lifts the restrictions; the built mod is then tagged
+   as having skipped safety checks.
 6. Press **Build and Install Mod**, then start Core Keeper and load a world.
 7. Check the game log for `[CoreKeeperMCP] bridge listening on 127.0.0.1:8765`. Unity normally
    writes it to `%USERPROFILE%\AppData\LocalLow\Pugstorm\Core Keeper\Player.log` on Windows.
