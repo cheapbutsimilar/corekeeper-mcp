@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      # The harness compiles the mod sources against test stubs (not the real game).
+      - name: Build mod harness
+        run: dotnet build -c Release mod/harness
+      - name: Bridge core self-test
+        run: dotnet mod/harness/bin/Release/net8.0/BridgeHarness.dll --selftest
+
+      - name: Install MCP server dependencies
+        run: npm ci
+        working-directory: server
+      # Includes the integration tests that drive the harness built above.
+      - name: Build and test MCP server
+        run: npm test
+        working-directory: server

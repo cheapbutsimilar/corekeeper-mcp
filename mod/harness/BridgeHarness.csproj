@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Compiles the mod sources (../CoreKeeperMCP) outside Unity, against the test stubs in
+    ../stubs instead of the real Unity and Core Keeper assemblies, so the bridge and the mod's
+    own logic can be tested without the game. C# 7.3 is enforced to keep the mod code
+    conservative for whatever compiler the game uses when it loads the mod.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>CoreKeeperMCP.Harness</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../CoreKeeperMCP/**/*.cs" LinkBase="Mod" />
+    <Compile Include="../stubs/*.cs" LinkBase="Stubs" />
+  </ItemGroup>
+</Project>
